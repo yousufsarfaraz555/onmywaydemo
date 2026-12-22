@@ -1,0 +1,96 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>On My Way</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>
+:root{--bg:#f4f3f8;--card:#fff;--ink:#19142b;--dim:#6d687d;--go:#5b2be0;--sun:#ffc53d;--soft:#eee9fd;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#121018;--card:#1e1b28;--ink:#f3f1fa;--dim:#a8a3b8;--go:#7c52f5;--soft:#2c2646;color-scheme:dark}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}html,body{margin:0;height:100%;overflow:hidden}
+body{font:15px/1.4 system-ui,-apple-system,Roboto,sans-serif;background:var(--bg);color:var(--ink);display:flex;flex-direction:column;max-width:520px;margin:auto}
+header{background:var(--go);color:#fff;padding:calc(10px + env(safe-area-inset-top)) 16px 12px}
+header b{font-size:22px;font-weight:800;display:block}header span{opacity:.85;font-size:13px}
+#map{height:36%;flex:none;z-index:0}
+main{flex:1;overflow:auto;padding:8px 16px 24px;background:var(--bg);border-radius:24px 24px 0 0;margin-top:-22px;position:relative;z-index:1;box-shadow:0 -6px 18px #0002}
+main:before{content:"";display:block;width:40px;height:4px;border-radius:4px;background:#8886;margin:0 auto 12px}
+nav{display:flex;background:var(--card);padding:6px 8px calc(6px + env(safe-area-inset-bottom));border-top:1px solid #8882}
+nav button{flex:1;background:none;border:0;color:var(--dim);font-size:12px}nav button i{display:block;font:22px/1.2 sans-serif}nav .on{color:var(--go);font-weight:700}
+button,input{font:inherit;border-radius:14px;padding:13px 16px;border:0;background:var(--soft);color:var(--ink)}
+button{font-weight:700}button:active{transform:scale(.97)}
+input{width:100%;margin:4px 0;background:var(--card);border:1px solid #8884;font-size:16px}
+button.go{background:var(--go);color:#fff}button.wide{width:100%;margin:8px 0}
+.row{display:flex;gap:8px;margin:10px 0}.row button{flex:1}
+.card{background:var(--card);border-radius:20px;padding:14px;margin:10px 0}
+.top{display:flex;gap:12px;align-items:center}.top div{flex:1;min-width:0}
+.av{width:52px;height:52px;flex:none;border-radius:18px;background:var(--sun);color:#19142b;display:grid;place-items:center;font-size:22px;font-weight:800}
+.chip{display:inline-block;background:var(--soft);border-radius:99px;padding:5px 11px;margin:8px 6px 0 0;font-size:13px}
+small{color:var(--dim)}h2{margin:2px 0 6px;font-size:19px;font-weight:800}
+#note{display:block;font-weight:600}.ask{display:flex;justify-content:space-between;align-items:center;gap:8px;border:2px solid var(--sun)}
+</style></head><body>
+<header><b>On My Way</b><span>Never reach empty-handed</span></header><div id="map"></div><main id="view"></main>
+<nav><button data-t="friends"><i>♥</i>My people</button><button data-t="ride"><i>➤</i>Ride</button></nav>
+<script>
+const $=s=>document.querySelector(s),esc=s=>String(s||'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+let people=[];try{people=JSON.parse(localStorage.omw||'[]')}catch(e){}
+const save=()=>{try{localStorage.omw=JSON.stringify(people)}catch(e){}};
+let tab='friends',pin=null,pinM,me,meM,line,watch,timer,dest=null,asks=[],draft={},adding=false;
+const map=L.map('map').setView([22.8046,86.2029],13);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors'}).addTo(map);
+const layer=L.layerGroup().addTo(map),shops=L.layerGroup().addTo(map);
+const dot=(ll,c,t)=>L.circleMarker(ll,{radius:9,color:'#fff',weight:3,fillColor:c,fillOpacity:1}).bindPopup(esc(t));
+function setPin(ll){pin=ll;if(pinM)pinM.remove();pinM=dot(ll,'#f4b942','New pin').addTo(map)}
+map.on('click',e=>{if(tab=='friends'){if(!adding){adding=true;render()}setPin([e.latlng.lat,e.latlng.lng]);note('Pin dropped. Add the name and save.')}});
+function note(t){const n=$('#note');if(n)n.textContent=t}
+function pins(){layer.clearLayers();people.forEach(p=>dot(p.ll,'#1f6f5c',p.name).addTo(layer))}
+const fields=[['name','Name'],['addr','Address or landmark'],['likes','Likes (jalebi, filter coffee)'],['flower','Favourite flower or gift'],['avoid','Avoid (allergies, dislikes)']];
+function render(){
+ document.querySelectorAll('nav button').forEach(b=>b.className=b.dataset.t==tab?'on':'');
+ pins();
+ if(tab=='friends'){
+  $('#view').innerHTML=(adding?'<h2>Add someone you love</h2><small id="note">Tap the map to drop their pin, or search the address.</small>'+
+  fields.map(f=>`<input id="${f[0]}" placeholder="${f[1]}" value="${esc(draft[f[0]])}">`).join('')+
+  '<div class="row"><button id="find">Search address</button><button class="go" id="add">Save person</button></div>'
+  :'<h2>Who are you visiting?</h2><button class="go wide" id="new">+ Add a person</button>')+
+  people.map((p,i)=>`<div class="card"><div class="top"><span class="av">${esc((p.name||'?')[0].toUpperCase())}</span><div><b>${esc(p.name)}</b><br><small>${esc(p.addr)}</small></div></div>
+  ${String(p.likes||'').split(',').filter(x=>x.trim()).map(x=>`<span class="chip">${esc(x.trim())}</span>`).join('')}
+  <div class="row"><button class="go" data-go="${i}">I'm coming</button><button data-del="${i}" style="flex:0">Delete</button></div></div>`).join('');
+  if(!adding){$('#new').onclick=()=>{adding=true;render()};return}
+  fields.forEach(f=>$('#'+f[0]).oninput=e=>draft[f[0]]=e.target.value);
+  $('#find').onclick=async()=>{const q=$('#addr').value.trim();if(!q)return note('Type an address first.');
+   try{const r=await(await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&q='+encodeURIComponent(q))).json();
+   if(!r[0])return note('Not found. Tap the map instead.');setPin([+r[0].lat,+r[0].lon]);map.setView(pin,16);note('Found. Tap the map to adjust.')}catch(e){note('Search failed. Tap the map instead.')}};
+  $('#add').onclick=()=>{if(!draft.name||!pin)return note('Add a name and drop a pin first.');people.push({...draft,ll:pin});save();draft={};adding=false;pin=null;pinM.remove();render()};
+ }else{
+  const p=people[dest];
+  if(!p){$('#view').innerHTML='<h2>No ride yet</h2><small>Go to My people and tap “I’m coming”.</small>';return}
+  $('#view').innerHTML=`<h2>Going to ${esc(p.name)}</h2><div class="card"><small id="note">Ready when you are</small></div>
+  <div class="row"><button class="go" id="live">Start ride</button><button id="demo">Practice ride</button><button id="stop">Stop</button></div>
+  <div class="card"><b>🎁 Don’t reach empty-handed</b><br>Likes: ${esc(p.likes)||'not added'}<br>Gift idea: ${esc(p.flower)||'not added'}<br><small>Avoid: ${esc(p.avoid)||'nothing noted'}</small>
+  <div class="row"><button id="shop" class="go">Find florists and sweet shops</button></div><div id="list"></div></div>
+  <input id="req" placeholder="Pretend ${esc(p.name)} asks for…"><button id="send" class="wide">Send request</button><div id="asks"></div>`;
+  $('#live').onclick=()=>{stop();if(!navigator.geolocation)return note('This browser has no GPS.');note('Waiting for GPS…');
+   watch=navigator.geolocation.watchPosition(g=>move([g.coords.latitude,g.coords.longitude]),()=>note('Allow location access, and open this over https.'),{enableHighAccuracy:true})};
+  $('#demo').onclick=()=>{stop();let i=0;const a=[p.ll[0]-.02,p.ll[1]-.02];map.fitBounds([a,p.ll]);
+   timer=setInterval(()=>{i++;move([a[0]+(p.ll[0]-a[0])*i/40,a[1]+(p.ll[1]-a[1])*i/40]);if(i==40)stop()},500)};
+  $('#stop').onclick=()=>{stop();note('Sharing stopped.')};
+  $('#shop').onclick=async()=>{const l=$('#list');l.textContent='Looking…';const a=`(around:2000,${p.ll[0]},${p.ll[1]})`;
+   try{const r=await(await fetch('https://overpass-api.de/api/interpreter',{method:'POST',body:new URLSearchParams({data:`[out:json];(node["shop"~"florist|confectionery|bakery"]${a};);out 8;`})})).json();
+   shops.clearLayers();r.elements.forEach(s=>dot([s.lat,s.lon],'#d9508a',s.tags.name||s.tags.shop).addTo(shops));
+   l.innerHTML=r.elements.map(s=>`• ${esc(s.tags.name||'Unnamed')} (${esc(s.tags.shop)})`).join('<br>')||'No shops mapped within 2 km.'}catch(e){l.textContent='Shop search is busy. Try again.'}};
+  $('#send').onclick=()=>{const t=$('#req').value.trim();if(t){asks.push({t});$('#req').value='';showAsks()}};
+  showAsks();
+ }
+}
+function showAsks(){$('#asks').innerHTML=asks.map((a,i)=>`<div class="card ask"><span>${esc(a.t)}</span><button data-got="${i}">${a.done?'Got it ✓':'Got it'}</button></div>`).join('')}
+function move(ll){me=ll;const p=people[dest];if(!meM)meM=dot(ll,'#2b6fd6','You').addTo(map);else meM.setLatLng(ll);
+ if(line)line.remove();line=L.polyline([ll,p.ll],{dashArray:'6 8',color:'#1f6f5c'}).addTo(map);
+ const d=map.distance(ll,p.ll);note(d<60?'You have arrived. Sharing stopped.':(d/1000).toFixed(2)+' km to go (straight line)');if(d<60)stop()}
+function stop(){clearInterval(timer);if(watch!=null)navigator.geolocation.clearWatch(watch);watch=null}
+function clearRide(){stop();if(meM)meM.remove();if(line)line.remove();meM=line=null;shops.clearLayers();asks=[]}
+document.onclick=e=>{const d=e.target.dataset;
+ if(d.t){tab=d.t;render()}
+ if(d.go){clearRide();dest=+d.go;tab='ride';render();map.setView(people[dest].ll,14)}
+ if(d.del&&confirm('Delete this person?')){clearRide();dest=null;people.splice(+d.del,1);save();render()}
+ if(d.got){asks[d.got].done=true;showAsks()}};
+render();
+</script></body></html>
